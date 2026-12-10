@@ -13,7 +13,9 @@
    - 默认构建剔除 `ProjectionWidget.appex` 扩展与付费 `wifi-info` 权限，避免容器签名或插件嵌套报错。
    - `AccessoryIdentityStore` 在系统 Keychain 受限（如 LiveContainer `-34018`）时自动降级保存到容器沙盒 `Library/Application Support/MFiIdentity/`（受系统加密保护且不备份）。
 3. **长安 CS75 PLUS 第三代（1920×720）一键预设**：在 **设置 → 画面 → 车型快速预设** 中点击「应用长安 CS75 PLUS 三代预设（1920×720）」，自动配置为 `1920×720 (8:3)`、H.264、30 FPS、250mm 图标宽度。
-4. **多种车机输出通道**：内置无线 **CarLife**（移植自 OpenXPlay-Stream）、**CarLink 直连**、**局域网浏览器（HTTP 9888 MSE / HTTPS 9889 WebCodecs）** 与本机预览/画中画保活。
+4. **双主力车机输出通道（可一键切换）**：
+   - **浏览器投屏**：支持局域网浏览器（HTTP `9888` MSE / HTTPS `9889` WebCodecs）、无线 **CarLife**（移植自 OpenXPlay-Stream）与 **CarLink 直连**。
+   - **DiPlay 车机直连**：内置 `_airplay._tcp` Bonjour 自动发现（也支持手动填写车机 IP/端口），让 iPhone 与车机连同一带密码 Wi-Fi/热点即可直连车机端 DiPlay。
 
 ---
 

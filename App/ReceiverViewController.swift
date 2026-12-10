@@ -338,8 +338,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let carLinkCard = UIStackView()
     private let carLinkCardStatus = UILabel()
     private let carLifeCard = UIStackView()
+    private let diPlayCard = UIStackView()
     private let airPlayCard = UIStackView()
     private let carLifeCardStatus = UILabel()
+    private let diPlayCardStatus = UILabel()
     private let airPlayCardStatus = UILabel()
     private let airPlayRoutePicker = AVRoutePickerView()
     private let airPlayRetryButton = UIButton(type: .system)
@@ -385,8 +387,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case voge250RR = 62
         case carLinkDirect = 201
         case declaredProtocol = 202
+        case diPlay = 203
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
+        static let menuOrder: [Self] = [.browser, .diPlay, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -399,6 +402,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         var title: String {
             switch self {
             case .browser: return CWL("浏览器")
+            case .diPlay: return CWL("DiPlay 车机直连")
             case .carLife: return "CarLife"
             case .carLinkDirect: return CWL("CarLink（实验）")
             case .airPlay: return "AirPlay"
@@ -581,6 +585,35 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private func updateCarLifeStatus(_ message: String) {
         carLifeStatus.text = message
         carLifeCardStatus.text = message
+    }
+    private let diPlayBrowser = DiPlayReceiverBrowser()
+    private var discoveredDiPlayTargets: [DiPlayReceiverBrowser.Target] = []
+    private var selectedDiPlayTarget: DiPlayReceiverBrowser.Target?
+    private let diPlayAddressField = UITextField()
+    private let diPlayPortField = UITextField()
+    private let diPlayDeviceIDField = UITextField()
+    private let diPlayStatus = StatusLabel()
+    private func updateDiPlayStatus(_ message: String) {
+        diPlayStatus.text = message
+        diPlayCardStatus.text = message
+    }
+    private var resolvedDiPlayTarget: (name: String, address: String, port: UInt16, deviceID: String)? {
+        let manualIP = (diPlayAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeTarget = selectedDiPlayTarget ?? discoveredDiPlayTargets.first
+        let ip = manualIP.isEmpty ? (activeTarget?.address ?? "") : manualIP
+        guard ReceiverConfiguration.validCarLinkAddress(ip),
+              !ReceiverConfiguration.localIPv4Addresses().contains(ip) else {
+            return nil
+        }
+        let manualPort = UInt16((diPlayPortField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        let port = manualPort ?? activeTarget?.port ?? 7000
+        guard port > 0 else { return nil }
+        let manualDeviceID = (diPlayDeviceIDField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let validManualID = manualDeviceID.range(of: "^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$", options: .regularExpression) != nil
+            ? manualDeviceID.uppercased() : nil
+        let deviceID = validManualID ?? activeTarget?.deviceID ?? "02:D1:50:4C:41:59"
+        let name = activeTarget?.name ?? "DiPlay"
+        return (name, ip, port, deviceID)
     }
     struct DisplayPlan: Equatable {
         var width: Int; var height: Int; var fps: Int; var codec: VideoCodec; var iconWidthMM: Int
@@ -957,6 +990,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         carLifeSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
         carLifeCard.addArrangedSubview(carLifeSettings)
         stack.addArrangedSubview(carLifeCard)
+        configureConnectionCard(diPlayCard, title: CWL("DiPlay 车机直连"), symbol: "car.front.waves.up.fill", color: .systemTeal,
+            instructions: CWL("iPhone 与装有 DiPlay 的车机连同一带密码 Wi-Fi/热点，打开车机 DiPlay 后点下方启动。可在设置中随时与「浏览器」模式切换。"),
+            status: diPlayCardStatus)
+        let diPlaySettings = UIButton(type: .system)
+        diPlaySettings.configuration = .tinted()
+        diPlaySettings.configuration?.title = CWL("输出设置 / 扫描车机")
+        diPlaySettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
+        diPlayCard.addArrangedSubview(diPlaySettings)
+        stack.addArrangedSubview(diPlayCard)
         configureConnectionCard(carLinkCard, title: "CarLink", symbol: "car.rear.fill", color: .systemIndigo,
             instructions: CWL("加入车机可访问的 Wi-Fi，打开车机上的 ICCOA CarLink，再启动 CarPlay。"), status: carLinkCardStatus)
         let carLinkSettings = UIButton(type: .system)
@@ -1342,10 +1384,34 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 }
             })
         }
+        diPlayBrowser.onLog = { [weak self] in self?.log($0) }
+        diPlayBrowser.onTargets = { [weak self] targets in
+            guard let self else { return }
+            self.discoveredDiPlayTargets = targets
+            if let selected = self.selectedDiPlayTarget, !targets.contains(selected) {
+                self.selectedDiPlayTarget = nil
+            }
+            if self.selectedDiPlayTarget == nil {
+                self.selectedDiPlayTarget = targets.first
+            }
+            if !self.running {
+                if let active = self.selectedDiPlayTarget {
+                    self.updateDiPlayStatus(CWL("已发现 DiPlay：{1}（{2}:{3}）", [active.name, active.address, String(active.port)]))
+                } else if let manual = self.resolvedDiPlayTarget {
+                    self.updateDiPlayStatus(CWL("使用手动地址：{1}:{2}", [manual.address, String(manual.port)]))
+                } else {
+                    self.updateDiPlayStatus(CWL("正在扫描局域网 _airplay._tcp 接收端…"))
+                }
+                self.reloadVisibleSettings()
+            }
+        }
         sameDevice.onStage = { [weak self] message in
             guard let self, self.running, !self.displayedVideo else { return }
             if self.modeControl.selectedSegmentIndex == 2 {
                 self.statusLabel.text = CWL("正在连接 iPad…")
+            } else if self.outputMode == .diPlay {
+                self.statusLabel.text = CWL("正在连接车机 DiPlay…")
+                self.updateDiPlayStatus(message)
             } else {
                 self.statusLabel.text = CWL("正在连接 CarPlay…")
                 self.scheduleStartupHint()
@@ -1370,6 +1436,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         loadIdentity()
         loadWiFiPassword()
         modeChanged()
+        if outputMode == .diPlay && !running { diPlayBrowser.start() }
         #if targetEnvironment(macCatalyst)
         log(CWL("正在 Mac Catalyst 上运行原生 UIKit 接收端"))
         #elseif targetEnvironment(simulator)
@@ -1787,6 +1854,16 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         carLinkCard.isHidden = !showsLocalOutput || outputMode != .carLinkDirect
         carLifeCard.isHidden = !showsLocalOutput || outputMode != .carLife
+        diPlayCard.isHidden = !showsLocalOutput || outputMode != .diPlay
+        if !running && outputMode == .diPlay {
+            if let active = selectedDiPlayTarget {
+                updateDiPlayStatus(CWL("已发现 DiPlay：{1}（{2}:{3}）", [active.name, active.address, String(active.port)]))
+            } else if let manual = resolvedDiPlayTarget {
+                updateDiPlayStatus(CWL("使用手动地址：{1}:{2}", [manual.address, String(manual.port)]))
+            } else {
+                updateDiPlayStatus(CWL("正在扫描局域网 _airplay._tcp 接收端…"))
+            }
+        }
         airPlayCard.isHidden = !showsLocalOutput || outputMode != .airPlay
         browserCard.isHidden = outputMode != .browser || !videoOutputSwitch.isOn
         guard outputMode == .browser, videoOutputSwitch.isOn else { return }
@@ -2351,6 +2428,32 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         if modeControl.selectedSegmentIndex == 1 {
             guard let identity else { return }
+            if outputMode == .diPlay {
+                guard let target = resolvedDiPlayTarget else {
+                    statusLabel.text = CWL("未发现车机 DiPlay，请先打开车机 DiPlay 或在输出设置中填写车机 IP。")
+                    revealSettings(output: true)
+                    return
+                }
+                let config = ReceiverConfiguration(name: target.name, address: target.address,
+                    ssid: ssidField.text ?? "", password: password, port: target.port,
+                    wifiChannel: channel, audioEnabled: false, videoOutputPort: nil, deviceID: target.deviceID)
+                do { try config.validate(requiresLocalAddress: false) } catch {
+                    revealSettings(); statusLabel.text = error.localizedDescription; return
+                }
+                guard saveSettings(config) else { return }
+                if keepAliveSwitch.isOn { keepAlive.start() }
+                view.endEditing(true); running = true; modeControl.isEnabled = false; setEditing(false)
+                antBMS.recordingVehicleName = headUnitOutput.selectedTitle
+                antBMS.setReceiving(true)
+                diPlayBrowser.stop()
+                UIApplication.shared.isIdleTimerDisabled = true
+                startButton.setTitle(CWL("停止 DiPlay 连接"), for: .normal)
+                statusLabel.text = CWL("正在连接车机 DiPlay…")
+                updateDiPlayStatus(CWL("正在请求投送到 {1}（{2}:{3}）", [target.name, target.address, String(target.port)]))
+                log(CWL("正在请求把本机 CarPlay 直连投送到 DiPlay {1}（{2}:{3}）", [target.name, target.address, String(target.port)]))
+                sameDevice.start(configuration: config, identity: identity, expectsLocalControl: false)
+                return
+            }
             guard let address = localCarPlayAddress else {
                 let waitingForVehicle = beginVehicleProjection()
                 waitForLocalNetwork(waitingForVehicle: waitingForVehicle)
@@ -2625,6 +2728,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         airPlayRetryButton.isHidden = true
         updateAirPlayStatus(CWL("等待启动 CarPlay。"))
         updateCarLifeStatus(CWL("等待启动 CarPlay。"))
+        updateDiPlayStatus(CWL("等待启动 CarPlay。"))
         updateCarLinkStatus(CWL("等待启动 CarPlay。"))
         carLinkPairingAlert?.dismiss(animated: true)
         running = false
@@ -2642,11 +2746,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         skippedLocalVideo = false
         videoActions.isHidden = true; controlBar.isHidden = true
         displayedVideo = false; didRequestImmediatePiP = false
-        receiver.onListening = nil; bluetooth.stop(); sameDevice.stop(); controlBrowser.stop(); receiver.stop()
+        receiver.onListening = nil; bluetooth.stop(); sameDevice.stop(); controlBrowser.stop(); diPlayBrowser.stop(); receiver.stop()
         receiverBrowser.stop()
         modeControl.isEnabled = true
         UIApplication.shared.isIdleTimerDisabled = false; setEditing(true)
         modeChanged()
+        if outputMode == .diPlay { diPlayBrowser.start() }
         statusLabel.text = identity == nil ? CWL("需要导入 MFi 身份") : CWL("已停止")
         log(CWL("CarPlay 接收已停止"))
     }
@@ -2848,6 +2953,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         zxmotoPortField.isEnabled = value
         carLifeAddressField.isEnabled = value
         carLinkHeadUnitAddressField.isEnabled = value
+        diPlayAddressField.isEnabled = value
+        diPlayPortField.isEnabled = value
+        diPlayDeviceIDField.isEnabled = value
     }
     @objc private func willResignActive() {
         guard running else { return }
@@ -3236,6 +3344,16 @@ extension ReceiverViewController {
         carLifeAddressField.keyboardType = .decimalPad
         carLifeAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
         updateCarLifeStatus(CWL("等待启动 CarPlay。"))
+        diPlayAddressField.text = defaults.string(forKey: "diPlayAddress")
+        diPlayAddressField.keyboardType = .decimalPad
+        diPlayAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
+        diPlayPortField.text = defaults.string(forKey: "diPlayPort")
+        diPlayPortField.keyboardType = .numberPad
+        diPlayPortField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
+        diPlayDeviceIDField.text = defaults.string(forKey: "diPlayDeviceID")
+        diPlayDeviceIDField.autocapitalizationType = .allCharacters
+        diPlayDeviceIDField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
+        updateDiPlayStatus(CWL("等待扫描局域网 DiPlay。"))
         updateAirPlayStatus(CWL("等待启动 CarPlay。"))
         videoOutputSwitch.isOn = defaults.object(forKey: "videoOutputEnabled") as? Bool ?? true
         videoOutputSwitch.addTarget(self, action: #selector(videoOutputToggled), for: .valueChanged)
@@ -3255,7 +3373,7 @@ extension ReceiverViewController {
         }
         nameField.addTarget(self, action: #selector(receiverNameChanged), for: .editingDidEnd)
         channelField.keyboardType = .numberPad
-        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, carLinkHeadUnitAddressField, tailingAddressField, tailingSevenAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
+        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, carLinkHeadUnitAddressField, diPlayAddressField, diPlayPortField, diPlayDeviceIDField, tailingAddressField, tailingSevenAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
             $0.returnKeyType = .done
             $0.addTarget($0, action: #selector(UIResponder.resignFirstResponder), for: .editingDidEndOnExit)
             if $0.inputAccessoryView == nil {
@@ -3275,6 +3393,9 @@ extension ReceiverViewController {
         UserDefaults.standard.set(importedVehicle == nil ? outputMode.rawValue : HeadUnitOutput.browser.rawValue, forKey: "headUnitOutputV2")
         UserDefaults.standard.set(carLinkHeadUnitAddressField.text ?? "", forKey: "carLinkHeadUnitAddress")
         UserDefaults.standard.set(carLifeAddressField.text ?? "", forKey: "carLifeAddress")
+        UserDefaults.standard.set(diPlayAddressField.text ?? "", forKey: "diPlayAddress")
+        UserDefaults.standard.set(diPlayPortField.text ?? "", forKey: "diPlayPort")
+        UserDefaults.standard.set(diPlayDeviceIDField.text ?? "", forKey: "diPlayDeviceID")
         UserDefaults.standard.set(zeehoAddressField.text ?? "", forKey: "zeehoAddress")
         UserDefaults.standard.set(zeehoSEPlusAddressField.text ?? "", forKey: "zeehoSEPlusAddress")
         UserDefaults.standard.set(qjZeehoAddressField.text ?? "", forKey: "qjZeehoAddress")
@@ -3498,6 +3619,11 @@ extension ReceiverViewController {
             updateZxMotoStatus(CWL("已选择 {1}", [outputMode.title]))
         }
         saveHeadUnitOutput()
+        if outputMode == .diPlay && !running {
+            diPlayBrowser.start()
+        } else {
+            diPlayBrowser.stop()
+        }
         refreshNetworkSummary()
         refreshVideoOutputSummary()
         updateVideoAspect()
@@ -3540,6 +3666,11 @@ extension ReceiverViewController {
         view.endEditing(true)
         UserDefaults.standard.set(nameField.text ?? "CarWithin", forKey: "receiverName")
         saveHeadUnitOutput()
+        if outputMode == .diPlay && !running {
+            diPlayBrowser.start()
+        } else {
+            diPlayBrowser.stop()
+        }
         refreshNetworkSummary(); refreshVideoOutputSummary(); updateVideoAspect()
         updatePictureInPicturePolicy()
     }
@@ -3939,6 +4070,11 @@ extension ReceiverViewController {
                     viewAreaSection(),
                     SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)])
                 ]
+            }
+            if outputMode == .diPlay {
+                return [SettingsSection(CWL("DiPlay 车机直连"),
+                    footer: CWL("DiPlay 直连模式下，画面分辨率（如 1920×720）、帧率与声音均由车机端 DiPlay 直接决定。如需通过网页投屏并启用长安 CS75 PLUS 三代 1920×720 预设，请将「当前输出」切换为「浏览器」。"),
+                    [.info(CWL("当前模式"), CWL("直连车机 DiPlay（AirPlay 接收端）"))])]
             }
             if outputMode.isZXMoto {
                 return [
@@ -4750,6 +4886,7 @@ extension ReceiverViewController {
         switch outputMode {
         case .declaredProtocol: return []
         case .browser: return browserOutputSections()
+        case .diPlay: return diPlayOutputSections()
         case .carLife: return carLifeOutputSections()
         case .carLinkDirect: return carLinkDirectSections()
         case .airPlay: return airPlayOutputSections()
@@ -5066,6 +5203,46 @@ extension ReceiverViewController {
                 .field(CWL("仪表 IP 地址"), tailingAddressField, placeholder: "192.168.1.1")
             ]),
             SettingsSection(footer: CWL("仪表输出固定为 480×272、JPEG，最高 20 FPS。本机 CarPlay 使用 H.264、960×544、30 FPS。声音由 iPhone／蓝牙输出；仪表不回传触控。"), [.note(tailingStatus)])
+        ]
+    }
+
+    private func diPlayOutputSections() -> [SettingsSection] {
+        var discoveredRows: [SettingsRow] = discoveredDiPlayTargets.map { target in
+            var row = SettingsRow.action(target.name, icon: ("car.front.waves.up.fill", .systemTeal), detail: { "\(target.address):\(target.port)" }) { [unowned self] in
+                self.selectedDiPlayTarget = target
+                self.diPlayAddressField.text = target.address
+                self.diPlayPortField.text = String(target.port)
+                self.diPlayDeviceIDField.text = target.deviceID
+                self.saveHeadUnitOutput()
+                self.updateDiPlayStatus(CWL("已选择 DiPlay：{1}（{2}:{3}）", [target.name, target.address, String(target.port)]))
+                self.reloadVisibleSettings()
+            }
+            row.checked = { [unowned self] in
+                self.selectedDiPlayTarget == target ||
+                    (self.diPlayAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == target.address
+            }
+            return row
+        }
+        if discoveredRows.isEmpty {
+            discoveredRows.append(.info(CWL("局域网扫描"), CWL("暂未发现 DiPlay（请先在车机打开 DiPlay）")))
+        }
+        discoveredRows.append(.action(CWL("重新扫描局域网 DiPlay"), icon: ("arrow.clockwise", .systemTeal)) { [unowned self] in
+            self.updateDiPlayStatus(CWL("正在扫描局域网 _airplay._tcp 接收端…"))
+            self.diPlayBrowser.start()
+            self.reloadVisibleSettings()
+        })
+
+        return [
+            SettingsSection(CWL("自动发现的车机 DiPlay"),
+                footer: CWL("请让 iPhone 与车机连入同一带密码的 Wi-Fi 或车机热点。开启车机 DiPlay 后会自动出现在上方，也可在下方手动填写车机 IP。"),
+                discoveredRows),
+            SettingsSection(CWL("DiPlay 连接参数"),
+                footer: CWL("此模式可与「浏览器」模式随时在「当前输出」中一键切换；两种模式共用同一个 MFi 身份。"), [
+                .field(CWL("车机 IP 地址"), diPlayAddressField, placeholder: CWL("留空使用自动发现")),
+                .field(CWL("AirPlay 端口"), diPlayPortField, placeholder: "7000"),
+                .field(CWL("车机 Device ID"), diPlayDeviceIDField, placeholder: CWL("留空自动获取或默认")),
+                .note(diPlayStatus)
+            ])
         ]
     }
 
