@@ -9,14 +9,17 @@ include_widget = os.environ.get('INCLUDE_WIDGET', '0') == '1'
 local_settings = {}
 existing = project / 'project.pbxproj'
 if existing.exists() and shutil.which('plutil'):
-    converted = subprocess.run(['plutil', '-convert', 'xml1', '-o', '-', str(existing)],
-                               check=True, capture_output=True)
-    previous = plistlib.loads(converted.stdout)['objects']
-    for item in previous.values():
-        if item.get('isa') == 'PBXNativeTarget' and item.get('name') == 'TDSCarKit':
-            configs = previous[item['buildConfigurationList']]['buildConfigurations']
-            local_settings = {previous[key]['name']: previous[key]['buildSettings'] for key in configs}
-            break
+    try:
+        converted = subprocess.run(['plutil', '-convert', 'xml1', '-o', '-', str(existing)],
+                                   check=True, capture_output=True)
+        previous = plistlib.loads(converted.stdout)['objects']
+        for item in previous.values():
+            if item.get('isa') == 'PBXNativeTarget' and item.get('name') == 'TDSCarKit':
+                configs = previous[item['buildConfigurationList']]['buildConfigurations']
+                local_settings = {previous[key]['name']: previous[key]['buildSettings'] for key in configs}
+                break
+    except subprocess.CalledProcessError:
+        local_settings = {}
 def uid(name): return hashlib.sha1(name.encode()).hexdigest()[:24].upper()
 def q(value): return json.dumps(str(value))
 objects = []
@@ -157,7 +160,7 @@ if include_widget:
     app_build_phases.append(uid("embed-extensions"))
     app_dependencies.append(uid("widget-dependency"))
     project_targets.append(uid("widget-target"))
-add('target',f'isa = PBXNativeTarget; name = TDSCarKit; productName = TDSCarKit; packageProductDependencies = ({package_product},); productReference = {product}; productType = "com.apple.product-type.application"; buildConfigurationList = {uid("targetconfigs")}; buildPhases = ({",".join(app_build_phases)},); buildRules = (); dependencies = ({",".join(app_dependencies)},);')
+add('target',f'isa = PBXNativeTarget; name = TDSCarKit; productName = TDSCarKit; packageProductDependencies = ({package_product},); productReference = {product}; productType = "com.apple.product-type.application"; buildConfigurationList = {uid("targetconfigs")}; buildPhases = ({",".join(app_build_phases)},); buildRules = (); dependencies = ({",".join(app_dependencies) + ("," if app_dependencies else "")});')
 add('project',f'isa = PBXProject; attributes = {{ LastUpgradeCheck = 1600; }}; buildConfigurationList = {uid("projectconfigs")}; compatibilityVersion = "Xcode 14.0"; developmentRegion = "zh-Hans"; knownRegions = ("zh-Hans", en, Base); mainGroup = {uid("group")}; productRefGroup = {products}; projectDirPath = ""; projectRoot = ""; packageReferences = ({package_ref},); targets = ({",".join(project_targets)},);')
 (project/'project.pbxproj').write_text('// !$*UTF8*$!\n{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {\n'+'\n'.join(objects)+f'\n}}; rootObject = {uid("project")}; }}\n')
 schemes=project/'xcshareddata/xcschemes';schemes.mkdir(parents=True,exist_ok=True)
