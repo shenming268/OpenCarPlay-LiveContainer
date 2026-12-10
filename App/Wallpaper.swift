@@ -22,8 +22,6 @@ final class WallpaperStore {
     private let defaults = UserDefaults.standard
     private var cached: UIImage?
     private var cachedLoaded = false
-    private var cachedBlurRadius: CGFloat = -1
-    private var cachedBlurImage: UIImage?
 
     private var fileURL: URL {
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -36,8 +34,8 @@ final class WallpaperStore {
     }
 
     var blur: CGFloat {
-        get { min(30, max(0, CGFloat(defaults.double(forKey: "wallpaperBlur")))) }
-        set { defaults.set(Double(min(30, max(0, newValue))), forKey: "wallpaperBlur"); post() }
+        get { min(24, max(0, CGFloat(defaults.double(forKey: "wallpaperBlur")))) }
+        set { defaults.set(Double(min(24, max(0, newValue))), forKey: "wallpaperBlur"); post() }
     }
 
     var dim: CGFloat {
@@ -55,39 +53,27 @@ final class WallpaperStore {
 
     var hasImage: Bool { image != nil }
 
-    /// 带上模糊参数后的成品图，供背景视图直接使用。
-    func displayImage() -> UIImage? {
-        guard let image else { return nil }
-        let radius = blur
-        guard radius > 0.5 else { return image }
-        if let cachedBlurImage, abs(cachedBlurRadius - radius) < 0.01 { return cachedBlurImage }
-        let blurred = WallpaperStore.gaussian(image, radius: radius) ?? image
-        cachedBlurImage = blurred
-        cachedBlurRadius = radius
-        return blurred
-    }
-
     func save(_ image: UIImage) {
-        let maxEdge: CGFloat = 2400
+        // 线性缩小到 2048 以内，避免主线程长时间阻塞和内存峰值。
+        let maxEdge: CGFloat = 2048
         let longest = max(image.size.width, image.size.height)
         let scale = longest > maxEdge ? maxEdge / longest : 1
-        let rendered: UIImage
+        var rendered = image
         if scale < 1 {
             let target = CGSize(width: max(1, (image.size.width * scale).rounded()),
                                 height: max(1, (image.size.height * scale).rounded()))
-            rendered = UIGraphicsImageRenderer(size: target).image { _ in
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            format.opaque = true
+            rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
                 image.draw(in: CGRect(origin: .zero, size: target))
             }
-        } else {
-            rendered = image
         }
-        if let data = rendered.jpegData(compressionQuality: 0.9) {
+        if let data = rendered.jpegData(compressionQuality: 0.88) {
             try? data.write(to: fileURL, options: .atomic)
         }
         cached = rendered
         cachedLoaded = true
-        cachedBlurImage = nil
-        cachedBlurRadius = -1
         post()
     }
 
@@ -95,49 +81,44 @@ final class WallpaperStore {
         try? FileManager.default.removeItem(at: fileURL)
         cached = nil
         cachedLoaded = true
-        cachedBlurImage = nil
-        cachedBlurRadius = -1
         post()
     }
 
     private func post() {
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
-
-    private static func gaussian(_ image: UIImage, radius: CGFloat) -> UIImage? {
-        guard let cgImage = image.cgImage else { return nil }
-        let input = CIImage(cgImage: cgImage)
-        guard let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
-        filter.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
-        filter.setValue(radius, forKey: kCIInputRadiusKey)
-        guard let output = filter.outputImage?.cropped(to: input.extent),
-              let blurred = CIContext().createCGImage(output, from: input.extent) else { return nil }
-        return UIImage(cgImage: blurred, scale: image.scale, orientation: image.imageOrientation)
-    }
 }
 
-/// 视频层下面的壁纸背景：铺满 + 可调暗。
-final class WallpaperBackdropView: UIView {
+/// 盖在视频层之上、只遮住黑边区域的壁纸层。
+///
+/// 关键点：它从不覆盖画面本身 —— 用 even-odd 遮罩把中间「画面矩形」挖空，
+/// 所以无论是否设置壁纸、画面是什么比例，都不会影响视频渲染。
+final class WallpaperOverlayView: UIView {
+    /// 画面宽高比（width / height），由外部在拿到显示计划后设置。
+    var videoAspect: CGFloat = 16.0 / 9.0 {
+        didSet { if abs(oldValue - videoAspect) > 0.0001 { setNeedsLayout() } }
+    }
+
     private let imageView = UIImageView()
     private let dimView = UIView()
+    private let maskShape = CAShapeLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
+        backgroundColor = .clear
         clipsToBounds = true
-        backgroundColor = .black
+
+        imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
         dimView.backgroundColor = .black
         for child in [imageView, dimView] {
-            child.translatesAutoresizingMaskIntoConstraints = false
+            child.isUserInteractionEnabled = false
             addSubview(child)
-            NSLayoutConstraint.activate([
-                child.leadingAnchor.constraint(equalTo: leadingAnchor),
-                child.trailingAnchor.constraint(equalTo: trailingAnchor),
-                child.topAnchor.constraint(equalTo: topAnchor),
-                child.bottomAnchor.constraint(equalTo: bottomAnchor)
-            ])
         }
+        maskShape.fillRule = .evenOdd
+        layer.mask = maskShape
+
         NotificationCenter.default.addObserver(self, selector: #selector(refresh),
                                                name: WallpaperStore.didChange, object: nil)
         refresh()
@@ -147,20 +128,74 @@ final class WallpaperBackdropView: UIView {
 
     @objc func refresh() {
         let store = WallpaperStore.shared
-        imageView.image = store.displayImage()
+        imageView.image = store.image
         switch store.fill {
         case .cover: imageView.contentMode = .scaleAspectFill
         case .contain: imageView.contentMode = .scaleAspectFit
         case .stretch: imageView.contentMode = .scaleToFill
         }
         dimView.alpha = store.dim
+        imageView.layer.filters = nil
         isHidden = store.image == nil
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        imageView.frame = bounds
+        dimView.frame = bounds
+
+        let picture = Self.aspectFitRect(aspect: videoAspect, in: bounds.insetBy(dx: 0.5, dy: 0.5))
+        let path = UIBezierPath(rect: bounds)
+        path.append(UIBezierPath(rect: picture))
+        path.usesEvenOddFillRule = true
+        maskShape.frame = bounds
+        maskShape.path = path.cgPath
+
+        // 模糊用一次性渲染的图，避免每帧跑 CoreImage。
+        imageView.image = WallpaperStore.shared.image
+        applyBlurIfNeeded()
+    }
+
+    private var lastBlurredRadius: CGFloat = -1
+
+    private func applyBlurIfNeeded() {
+        let radius = WallpaperStore.shared.blur
+        guard let base = WallpaperStore.shared.image else { return }
+        if abs(radius - lastBlurredRadius) < 0.01 { return }
+        lastBlurredRadius = radius
+        guard radius > 0.5 else { imageView.image = base; return }
+        imageView.image = Self.blurred(base, radius: radius) ?? base
+    }
+
+    static func aspectFitRect(aspect: CGFloat, in bounds: CGRect) -> CGRect {
+        guard aspect > 0.05, bounds.width > 0, bounds.height > 0 else { return bounds }
+        let containerAspect = bounds.width / bounds.height
+        if containerAspect > aspect {
+            let height = bounds.width / aspect
+            return CGRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
+        } else {
+            let width = bounds.height * aspect
+            return CGRect(x: bounds.midX - width / 2, y: bounds.minY, width: width, height: bounds.height)
+        }
+    }
+
+    private static func blurred(_ image: UIImage, radius: CGFloat) -> UIImage? {
+        guard let cgImage = image.cgImage else { return nil }
+        let input = CIImage(cgImage: cgImage)
+        guard let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
+        filter.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
+        filter.setValue(radius, forKey: kCIInputRadiusKey)
+        guard let output = filter.outputImage?.cropped(to: input.extent),
+              let blurred = CIContext().createCGImage(output, from: input.extent) else { return nil }
+        return UIImage(cgImage: blurred, scale: 1, orientation: image.imageOrientation)
     }
 }
 
 /// 设置 › 投屏壁纸：选图、填充方式、模糊、暗化。
 final class WallpaperSettingsController: UIViewController, PHPickerViewControllerDelegate {
-    private let preview = WallpaperBackdropView()
+    private let preview = WallpaperBackdropPreview()
     private let fillControl = UISegmentedControl(items: WallpaperStore.Fill.allCases.map { $0.title })
     private let blurSlider = UISlider()
     private let dimSlider = UISlider()
@@ -175,6 +210,7 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
 
         preview.layer.cornerRadius = 14
         preview.layer.cornerCurve = .continuous
+        preview.clipsToBounds = true
         preview.heightAnchor.constraint(equalToConstant: 200).isActive = true
 
         var chooseConfiguration = UIButton.Configuration.borderedProminent()
@@ -191,7 +227,7 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
         fillControl.addTarget(self, action: #selector(fillChanged), for: .valueChanged)
 
         blurSlider.minimumValue = 0
-        blurSlider.maximumValue = 30
+        blurSlider.maximumValue = 24
         blurSlider.value = Float(WallpaperStore.shared.blur)
         blurSlider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
 
@@ -245,8 +281,8 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
     private func refreshUI() {
         preview.refresh()
         statusLabel.text = WallpaperStore.shared.hasImage
-            ? CWL("壁纸已设置。它会显示在投屏画面的黑边、未出画时的底色以及浏览器接收页背景上；CarPlay 画面本身是不透明的。")
-            : CWL("还没有壁纸。选一张图后，投屏画面的黑边会显示它；CarPlay 画面本身是不透明的。")
+            ? CWL("壁纸只显示在画面四周的留白处（竖屏看横屏时就是上下两条），画面本身不受影响。")
+            : CWL("还没有壁纸。选一张图后，画面四周的留白会显示它；画面本身不受影响。")
     }
 
     @objc private func chooseImage() {
@@ -265,13 +301,13 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
 
     @objc private func fillChanged() {
         WallpaperStore.shared.fill = WallpaperStore.Fill(rawValue: fillControl.selectedSegmentIndex) ?? .cover
-        preview.refresh()
+        refreshUI()
     }
 
     @objc private func sliderChanged() {
         WallpaperStore.shared.blur = CGFloat(blurSlider.value)
         WallpaperStore.shared.dim = CGFloat(dimSlider.value)
-        preview.refresh()
+        refreshUI()
     }
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
@@ -284,5 +320,43 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
                 self?.refreshUI()
             }
         }
+    }
+}
+
+/// 设置页里的预览：普通铺满显示，不做遮罩。
+final class WallpaperBackdropPreview: UIView {
+    private let imageView = UIImageView()
+    private let dimView = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .secondarySystemGroupedBackground
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+        dimView.backgroundColor = .black
+        for child in [imageView, dimView] {
+            child.isUserInteractionEnabled = false
+            child.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(child)
+            NSLayoutConstraint.activate([
+                child.leadingAnchor.constraint(equalTo: leadingAnchor),
+                child.trailingAnchor.constraint(equalTo: trailingAnchor),
+                child.topAnchor.constraint(equalTo: topAnchor),
+                child.bottomAnchor.constraint(equalTo: bottomAnchor)
+            ])
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+                                               name: WallpaperStore.didChange, object: nil)
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @objc func refresh() {
+        let store = WallpaperStore.shared
+        imageView.image = store.image
+        dimView.alpha = store.dim
+        let placeholder = store.image == nil
+        imageView.backgroundColor = placeholder ? .tertiarySystemGroupedBackground : .clear
     }
 }

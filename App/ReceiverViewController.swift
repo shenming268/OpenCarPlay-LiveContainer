@@ -626,7 +626,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let videoActions = UIStackView()
     private let passwordStatus = StatusLabel()
     private var videoHeight: NSLayoutConstraint!
-    private let wallpaperBackdrop = WallpaperBackdropView()
+    private let wallpaperOverlay = WallpaperOverlayView()
     private var fullscreenContainer: UIView?
     private var fullscreenConstraints: [NSLayoutConstraint] = []
     private var sessionHasVehicleButton = false
@@ -1646,6 +1646,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         guard videoHeight != nil else { return }
         let plan = running ? (liveDisplay ?? planDisplay(for: targetScreen)) : planDisplay(for: targetScreen)
         let width = plan.width, height = plan.height
+        if width > 0, height > 0 { wallpaperOverlay.videoAspect = CGFloat(width) / CGFloat(height) }
         videoHeight.isActive = false
         videoHeight = inlineVideoContainer.heightAnchor.constraint(equalTo: inlineVideoContainer.widthAnchor,
                                                            multiplier: CGFloat(height) / CGFloat(width))
@@ -1891,6 +1892,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     @objc private func startPictureInPicture() {
         if !pictureInPicture.start() { statusLabel.text = CWL("暂时无法开启画中画") }
     }
+    private var currentVideoAspect: CGFloat {
+        let plan = planDisplay(for: targetScreen)
+        guard plan.width > 0, plan.height > 0 else { return 16.0 / 9.0 }
+        return CGFloat(plan.width) / CGFloat(plan.height)
+    }
+
     private var displayAspectHeight: CGFloat {
         let plan = planDisplay(for: targetScreen)
         return CGFloat(plan.height) / CGFloat(plan.width)
@@ -2002,30 +2009,23 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         videoSurface.removeFromSuperview()
         let container = UIView(); container.backgroundColor = .black; container.translatesAutoresizingMaskIntoConstraints = false
         fullscreenContainer = container; view.addSubview(container)
-        wallpaperBackdrop.removeFromSuperview()
-        wallpaperBackdrop.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(wallpaperBackdrop)
         container.addSubview(videoSurface)
         videoSurface.translatesAutoresizingMaskIntoConstraints = false
-        // 画面按比例居中，四周留白交给壁纸；否则 AVSampleBufferDisplayLayer 会自己填黑边。
-        let aspect = max(0.2, displayAspectHeight)
-        let fillWidth = videoSurface.widthAnchor.constraint(equalTo: container.widthAnchor)
-        fillWidth.priority = .defaultHigh
-        let fillHeight = videoSurface.heightAnchor.constraint(equalTo: container.heightAnchor)
-        fillHeight.priority = .defaultHigh
         fullscreenConstraints = [container.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             container.trailingAnchor.constraint(equalTo: view.trailingAnchor), container.topAnchor.constraint(equalTo: view.topAnchor),
-            container.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            wallpaperBackdrop.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            wallpaperBackdrop.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            wallpaperBackdrop.topAnchor.constraint(equalTo: container.topAnchor),
-            wallpaperBackdrop.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            videoSurface.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            videoSurface.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            videoSurface.widthAnchor.constraint(equalTo: videoSurface.heightAnchor, multiplier: 1 / aspect),
-            videoSurface.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor),
-            videoSurface.heightAnchor.constraint(lessThanOrEqualTo: container.heightAnchor),
-            fillWidth, fillHeight]
+            container.bottomAnchor.constraint(equalTo: view.bottomAnchor), videoSurface.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            videoSurface.trailingAnchor.constraint(equalTo: container.trailingAnchor), videoSurface.topAnchor.constraint(equalTo: container.topAnchor),
+            videoSurface.bottomAnchor.constraint(equalTo: container.bottomAnchor)]
+        wallpaperOverlay.removeFromSuperview()
+        wallpaperOverlay.translatesAutoresizingMaskIntoConstraints = false
+        wallpaperOverlay.videoAspect = currentVideoAspect
+        container.addSubview(wallpaperOverlay)
+        fullscreenConstraints += [
+            wallpaperOverlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            wallpaperOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            wallpaperOverlay.topAnchor.constraint(equalTo: container.topAnchor),
+            wallpaperOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ]
         NSLayoutConstraint.activate(fullscreenConstraints)
         if !sessionHasVehicleButton { addFullscreenExitButton(to: container) }
         navigationController?.setNavigationBarHidden(true, animated: false)
@@ -2108,23 +2108,22 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     private func restoreInlineVideoSurface() {
-        if wallpaperBackdrop.superview !== inlineVideoContainer {
-            wallpaperBackdrop.removeFromSuperview()
-            wallpaperBackdrop.translatesAutoresizingMaskIntoConstraints = false
-            inlineVideoContainer.insertSubview(wallpaperBackdrop, at: 0)
-            NSLayoutConstraint.activate([
-                wallpaperBackdrop.leadingAnchor.constraint(equalTo: inlineVideoContainer.leadingAnchor),
-                wallpaperBackdrop.trailingAnchor.constraint(equalTo: inlineVideoContainer.trailingAnchor),
-                wallpaperBackdrop.topAnchor.constraint(equalTo: inlineVideoContainer.topAnchor),
-                wallpaperBackdrop.bottomAnchor.constraint(equalTo: inlineVideoContainer.bottomAnchor)
-            ])
-        }
         inlineVideoContainer.addSubview(videoSurface)
         inlineVideoConstraints = [
             videoSurface.leadingAnchor.constraint(equalTo: inlineVideoContainer.leadingAnchor),
             videoSurface.trailingAnchor.constraint(equalTo: inlineVideoContainer.trailingAnchor),
             videoSurface.topAnchor.constraint(equalTo: inlineVideoContainer.topAnchor),
             videoSurface.bottomAnchor.constraint(equalTo: inlineVideoContainer.bottomAnchor)
+        ]
+        wallpaperOverlay.removeFromSuperview()
+        wallpaperOverlay.translatesAutoresizingMaskIntoConstraints = false
+        wallpaperOverlay.videoAspect = currentVideoAspect
+        inlineVideoContainer.addSubview(wallpaperOverlay)
+        inlineVideoConstraints += [
+            wallpaperOverlay.leadingAnchor.constraint(equalTo: inlineVideoContainer.leadingAnchor),
+            wallpaperOverlay.trailingAnchor.constraint(equalTo: inlineVideoContainer.trailingAnchor),
+            wallpaperOverlay.topAnchor.constraint(equalTo: inlineVideoContainer.topAnchor),
+            wallpaperOverlay.bottomAnchor.constraint(equalTo: inlineVideoContainer.bottomAnchor)
         ]
         NSLayoutConstraint.activate(inlineVideoConstraints)
     }
