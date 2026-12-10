@@ -297,10 +297,6 @@ private struct DERElement {
     let raw: Data.SubSequence
     let content: Data.SubSequence
 
-    static func parseSingle(_ data: Data) throws -> DERElement {
-        try parseSingle(data[data.startIndex..<data.endIndex])
-    }
-
     static func parseSingle(_ slice: Data.SubSequence) throws -> DERElement {
         var offset = slice.startIndex
         let element = try readNext(in: slice, offset: &offset)
