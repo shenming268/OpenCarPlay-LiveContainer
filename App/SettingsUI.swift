@@ -34,8 +34,8 @@ final class ChoiceMenu: UIControl {
         configuration.baseForegroundColor = LiquidGlassTheme.accentBlue
         configuration.cornerStyle = .capsule
         configuration.background.visualEffect = UIBlurEffect(style: .systemUltraThinMaterialLight)
-        configuration.background.backgroundColor = UIColor(white: 1.0, alpha: 0.56)
-        configuration.background.strokeColor = UIColor.white.withAlphaComponent(0.84)
+        configuration.background.backgroundColor = UIColor(white: 1.0, alpha: 0.30)
+        configuration.background.strokeColor = UIColor.white.withAlphaComponent(0.78)
         configuration.background.strokeWidth = 1.0
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10)
         button.configuration = configuration
@@ -138,9 +138,21 @@ enum SettingsIcon {
         let key = "\(symbol)|\(color.description)"
         if let cached = cache[key] { return cached }
         let size = CGSize(width: 29, height: 29)
-        let image = UIGraphicsImageRenderer(size: size).image { _ in
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let rect = CGRect(origin: .zero, size: size)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: 7)
             color.setFill()
-            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 7).fill()
+            path.fill()
+            context.cgContext.saveGState()
+            path.addClip()
+            if let gradient = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                colors: [UIColor.white.withAlphaComponent(0.32).cgColor, UIColor.white.withAlphaComponent(0.0).cgColor] as CFArray,
+                locations: [0.0, 0.7]
+            ) {
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+            context.cgContext.restoreGState()
             let configuration = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
             if let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
                 let fitted = glyph.size.width > 22 ? CGSize(width: 22, height: glyph.size.height * 22 / glyph.size.width) : glyph.size
@@ -252,7 +264,7 @@ final class SettingsPageController: UITableViewController {
         overrideUserInterfaceStyle = .light
         tableView.backgroundColor = .clear
         tableView.backgroundView = LiquidGlassBackdropView()
-        tableView.separatorColor = UIColor(red: 15.0 / 255.0, green: 23.0 / 255.0, blue: 42.0 / 255.0, alpha: 0.08)
+        tableView.separatorColor = UIColor(white: 0.0, alpha: 0.08)
         tableView.keyboardDismissMode = .interactive
         navigationItem.largeTitleDisplayMode = .never
         if let bar = navigationController?.navigationBar {
@@ -371,6 +383,7 @@ final class SettingsPageController: UITableViewController {
             cell.contentConfiguration = content
         }
         var background = UIBackgroundConfiguration.listGroupedCell()
+        background.visualEffect = UIBlurEffect(style: .systemUltraThinMaterialLight)
         background.backgroundColor = LiquidGlassTheme.glassCellFill
         background.strokeColor = LiquidGlassTheme.glassBorderLight
         background.strokeWidth = 0.75

@@ -368,6 +368,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let headUnitOutput = ChoiceMenu(items: HeadUnitOutput.menuOrder.map(\.title), wrapsTitle: true)
     private static let quickOutputModes: [HeadUnitOutput] = [.browser, .diPlay, .carLife, .carLinkDirect]
     private let quickOutputStrip = UISegmentedControl(items: [CWL("浏览器"), "DiPlay", "CarLife", "CarLink"])
+    private let statusDot = UIImageView(image: UIImage(systemName: "circle.fill"))
     private enum HeadUnitOutput: Int {
         // Persisted in headUnitOutputV2. Append new modes after existing values.
         case browser, carLife, airPlay, tailing, ninebot, zeeho, ninebotSeven, ninebot43, zeehoSEPlus, zeehoAE2, cfmoto5, cfmoto62, cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550, kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, zeehoAE4i, koveInstrument, zxmoto25, zxmoto26, ns150la, sundiroNS125LA, ns150gx25, zongshenRT150E, zeehoAE5i
@@ -865,7 +866,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "gearshape.fill"), style: .plain, target: self, action: #selector(toggleSettings))
         navigationItem.rightBarButtonItem?.accessibilityLabel = CWL("设置")
         locationManager.delegate = self
-        heading.font = .systemFont(ofSize: 30, weight: .bold)
+        heading.font = .systemFont(ofSize: 28, weight: .bold)
         heading.textColor = LiquidGlassTheme.inkPrimary
         heading.numberOfLines = 0
 
@@ -896,30 +897,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         connectionHelp.font = .preferredFont(forTextStyle: .body)
         connectionHelp.textColor = LiquidGlassTheme.inkSecondary; connectionHelp.numberOfLines = 0
         receiverPicker.configuration = .bordered(); receiverPicker.showsMenuAsPrimaryAction = true
-        let heroIcon = UIImageView(image: UIImage(systemName: "car.side.fill"))
-        heroIcon.tintColor = LiquidGlassTheme.accentBlue
-        heroIcon.contentMode = .scaleAspectFit
-        heroIcon.translatesAutoresizingMaskIntoConstraints = false
-        let heroBadge = UIView()
-        heroBadge.translatesAutoresizingMaskIntoConstraints = false
-        heroBadge.addSubview(heroIcon)
-        LiquidGlassSurfaceView.attach(to: heroBadge, cornerRadius: 16, intensity: .pill)
-        NSLayoutConstraint.activate([
-            heroBadge.widthAnchor.constraint(equalToConstant: 54),
-            heroBadge.heightAnchor.constraint(equalToConstant: 54),
-            heroIcon.centerXAnchor.constraint(equalTo: heroBadge.centerXAnchor),
-            heroIcon.centerYAnchor.constraint(equalTo: heroBadge.centerYAnchor),
-            heroIcon.widthAnchor.constraint(equalToConstant: 28),
-            heroIcon.heightAnchor.constraint(equalToConstant: 28)
-        ])
+        let heroBadge = LiquidGlassTheme.makeAppIconBadge(symbol: "car.side.fill")
         let titleStack = UIStackView(arrangedSubviews: [heroBadge, heading])
         titleStack.axis = .horizontal; titleStack.alignment = .center; titleStack.spacing = 14
-        let statusIcon = UIImageView(image: UIImage(systemName: "circle.fill"))
-        statusIcon.tintColor = LiquidGlassTheme.accentBlue
-        statusIcon.contentMode = .scaleAspectFit
-        statusIcon.widthAnchor.constraint(equalToConstant: 9).isActive = true
-        statusIcon.heightAnchor.constraint(equalToConstant: 9).isActive = true
-        let statusRow = UIStackView(arrangedSubviews: [statusIcon, statusLabel])
+        statusDot.tintColor = LiquidGlassTheme.accentBlue
+        statusDot.contentMode = .scaleAspectFit
+        statusDot.widthAnchor.constraint(equalToConstant: 9).isActive = true
+        statusDot.heightAnchor.constraint(equalToConstant: 9).isActive = true
+        let statusRow = UIStackView(arrangedSubviews: [statusDot, statusLabel])
         statusRow.axis = .horizontal; statusRow.alignment = .center; statusRow.spacing = 8
         statusRow.isLayoutMarginsRelativeArrangement = true
         statusRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
@@ -929,8 +914,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         startupHint.numberOfLines = 0
         startupHint.adjustsFontForContentSizeCategory = true
         startupHint.isHidden = true
-        quickOutputStrip.backgroundColor = UIColor(white: 1.0, alpha: 0.45)
-        quickOutputStrip.selectedSegmentTintColor = .white
+        quickOutputStrip.backgroundColor = UIColor(white: 1.0, alpha: 0.24)
+        quickOutputStrip.selectedSegmentTintColor = UIColor(white: 1.0, alpha: 0.85)
         quickOutputStrip.setTitleTextAttributes([
             .foregroundColor: LiquidGlassTheme.inkSecondary,
             .font: UIFont.systemFont(ofSize: 13, weight: .medium)
@@ -942,9 +927,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         quickOutputStrip.addTarget(self, action: #selector(quickOutputChanged), for: .valueChanged)
         let heroStack = UIStackView(arrangedSubviews: [titleStack, explanation, statusRow, startupHint, connectionHelp, receiverPicker, networkSummary, quickOutputStrip])
         heroStack.axis = .vertical; heroStack.spacing = 14
+        heroStack.setCustomSpacing(8, after: titleStack)
+        heroStack.setCustomSpacing(16, after: statusRow)
+        heroStack.setCustomSpacing(16, after: quickOutputStrip)
         heroStack.isLayoutMarginsRelativeArrangement = true
         heroStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 22, leading: 20, bottom: 22, trailing: 20)
-        LiquidGlassSurfaceView.attach(to: heroStack, cornerRadius: 26, intensity: .elevated)
+        LiquidGlassSurfaceView.attach(to: heroStack, cornerRadius: 28, intensity: .elevated)
         let stack = UIStackView(arrangedSubviews: [heroStack])
         configureSettingsControls()
         if #available(iOS 17.0, *) {
@@ -954,6 +942,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         refreshVideoOutputSummary()
 
         LiquidGlassTheme.stylePrimaryButton(startButton, title: CWL("启动本机 CarPlay"), systemImage: "play.fill", active: false)
+        startButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 52).isActive = true
         startButton.addTarget(self, action: #selector(toggleReceiver), for: .touchUpInside)
         heroStack.addArrangedSubview(startButton)
 
@@ -978,6 +967,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         browserCopyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         let urlRow = UIStackView(arrangedSubviews: [browserURLLabel, browserCopyButton])
         urlRow.spacing = 10; urlRow.alignment = .center
+        urlRow.isLayoutMarginsRelativeArrangement = true
+        urlRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8)
+        LiquidGlassSurfaceView.attach(to: urlRow, cornerRadius: 16, intensity: .tray)
         secureBrowserURLLabel.font = browserURLLabel.font
         secureBrowserURLLabel.adjustsFontSizeToFitWidth = true; secureBrowserURLLabel.minimumScaleFactor = 0.65
         secureBrowserCopyButton.configuration = .plain()
@@ -990,6 +982,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         secureBrowserRow.addArrangedSubview(secureBrowserURLLabel)
         secureBrowserRow.addArrangedSubview(secureBrowserCopyButton)
         secureBrowserRow.spacing = 10; secureBrowserRow.alignment = .center
+        secureBrowserRow.isLayoutMarginsRelativeArrangement = true
+        secureBrowserRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8)
+        LiquidGlassSurfaceView.attach(to: secureBrowserRow, cornerRadius: 16, intensity: .tray)
         var disclosure = UIButton.Configuration.plain()
         disclosure.title = CWL("HTTPS（低延迟）")
         disclosure.imagePlacement = .trailing
@@ -1015,8 +1010,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             instructions: CWL("让车机和 iPhone 连同一个 Wi-Fi。打开车机上的 CarLife，再启动本机 CarPlay。"),
             status: carLifeCardStatus)
         let carLifeSettings = UIButton(type: .system)
-        carLifeSettings.configuration = .tinted()
+        carLifeSettings.configuration = .plain()
         carLifeSettings.configuration?.title = CWL("连接设置")
+        LiquidGlassTheme.styleGlassButton(carLifeSettings, tint: LiquidGlassTheme.accentBlue)
         carLifeSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
         carLifeCard.addArrangedSubview(carLifeSettings)
         stack.addArrangedSubview(carLifeCard)
@@ -1024,16 +1020,18 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             instructions: CWL("iPhone 与装有 DiPlay 的车机连同一带密码 Wi-Fi/热点，打开车机 DiPlay 后点下方启动。可在设置中随时与「浏览器」模式切换。"),
             status: diPlayCardStatus)
         let diPlaySettings = UIButton(type: .system)
-        diPlaySettings.configuration = .tinted()
+        diPlaySettings.configuration = .plain()
         diPlaySettings.configuration?.title = CWL("输出设置 / 扫描车机")
+        LiquidGlassTheme.styleGlassButton(diPlaySettings, tint: LiquidGlassTheme.accentBlue)
         diPlaySettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
         diPlayCard.addArrangedSubview(diPlaySettings)
         stack.addArrangedSubview(diPlayCard)
         configureConnectionCard(carLinkCard, title: "CarLink", symbol: "car.rear.fill", color: .systemIndigo,
             instructions: CWL("加入车机可访问的 Wi-Fi，打开车机上的 ICCOA CarLink，再启动 CarPlay。"), status: carLinkCardStatus)
         let carLinkSettings = UIButton(type: .system)
-        carLinkSettings.configuration = .tinted()
+        carLinkSettings.configuration = .plain()
         carLinkSettings.configuration?.title = CWL("连接设置")
+        LiquidGlassTheme.styleGlassButton(carLinkSettings, tint: LiquidGlassTheme.accentBlue)
         carLinkSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
         carLinkCard.addArrangedSubview(carLinkSettings)
         stack.addArrangedSubview(carLinkCard)
@@ -1139,8 +1137,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         routeRow.alignment = .center
         routeRow.spacing = 8
         airPlayCard.addArrangedSubview(routeRow)
-        airPlayRetryButton.configuration = .tinted()
+        airPlayRetryButton.configuration = .plain()
         airPlayRetryButton.configuration?.title = CWL("重试 AirPlay")
+        LiquidGlassTheme.styleGlassButton(airPlayRetryButton, tint: LiquidGlassTheme.accentBlue)
         airPlayRetryButton.addAction(UIAction { [weak self] _ in self?.retryAirPlayTransport() }, for: .touchUpInside)
         airPlayRetryButton.isHidden = true
         airPlayCard.addArrangedSubview(airPlayRetryButton)
@@ -1176,6 +1175,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         stack.addArrangedSubview(videoActions)
         Self.barControls.forEach { controlBar.addArrangedSubview(makeControlButton($0)) }
         controlBar.axis = .horizontal; controlBar.distribution = .fillEqually; controlBar.spacing = 8
+        controlBar.isLayoutMarginsRelativeArrangement = true
+        controlBar.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8)
+        LiquidGlassSurfaceView.attach(to: controlBar, cornerRadius: 24, intensity: .pill)
         controlBar.isHidden = true
         stack.addArrangedSubview(controlBar)
         logView.isEditable = false; logView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -1190,7 +1192,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         scroll.keyboardDismissMode = .interactive
         scroll.panGestureRecognizer.require(toFail: videoSurface.touchOwnershipGestureRecognizer)
         view.addSubview(scroll); scroll.addSubview(stack)
-        let preferredWidth = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -48)
+        let preferredWidth = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32)
         preferredWidth.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -1198,7 +1200,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 24),
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
             stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
-            preferredWidth, stack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -48),
+            preferredWidth, stack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -32),
             stack.widthAnchor.constraint(lessThanOrEqualToConstant: 720)
         ])
         receiver.onLog = { [weak self] in self?.log($0) }; bluetooth.onLog = { [weak self] in self?.log($0) }
@@ -1797,7 +1799,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         card.spacing = 10
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18)
-        LiquidGlassSurfaceView.attach(to: card, cornerRadius: 22, intensity: .card)
+        LiquidGlassSurfaceView.attach(to: card, cornerRadius: 24, intensity: .card)
     }
 
     @discardableResult
@@ -2564,8 +2566,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             running = true; modeControl.isEnabled = false; setEditing(false)
             antBMS.recordingVehicleName = headUnitOutput.selectedTitle
             antBMS.setReceiving(true)
-            startButton.setTitle(CWL("停止 CarPlay"), for: .normal)
-            LiquidGlassTheme.stylePrimaryButton(startButton, systemImage: "stop.fill", active: true)
+            LiquidGlassTheme.stylePrimaryButton(startButton, title: CWL("停止 CarPlay"), systemImage: "stop.fill", active: true)
+            statusDot.tintColor = LiquidGlassTheme.accentMint
+            statusLabel.textColor = LiquidGlassTheme.accentMint
             statusLabel.text = CWL("正在启动本机 CarPlay…")
             updateProjectionActivity(restartingAutomatically ? "reconnecting" : "connecting")
             refreshHandlebarBluetooth()
@@ -2621,8 +2624,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         running = true; modeControl.isEnabled = false; setEditing(false)
         antBMS.recordingVehicleName = headUnitOutput.selectedTitle
         antBMS.setReceiving(true)
-        startButton.setTitle(CWL("停止接收"), for: .normal)
-        LiquidGlassTheme.stylePrimaryButton(startButton, systemImage: "stop.fill", active: true)
+        LiquidGlassTheme.stylePrimaryButton(startButton, title: CWL("停止接收"), systemImage: "stop.fill", active: true)
+        statusDot.tintColor = LiquidGlassTheme.accentMint
+        statusLabel.textColor = LiquidGlassTheme.accentMint
         UIApplication.shared.isIdleTimerDisabled = true; statusLabel.text = CWL("正在启动接收服务…")
         receiver.onListening = { [weak self] port in
             guard let self, self.running else { return }
@@ -2985,8 +2989,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         refreshNetworkSummary()
         refreshVideoOutputSummary()
         startButton.isEnabled = identity != nil
-        startButton.setTitle(remote ? CWL("连接到 iPad") : local ? CWL("启动本机 CarPlay") : CWL("启动 CarPlay 接收屏"), for: .normal)
-        LiquidGlassTheme.stylePrimaryButton(startButton, systemImage: "play.fill", active: false)
+        let idleTitle = remote ? CWL("连接到 iPad") : local ? CWL("启动本机 CarPlay") : CWL("启动 CarPlay 接收屏")
+        LiquidGlassTheme.stylePrimaryButton(startButton, title: idleTitle, systemImage: "play.fill", active: false)
+        let statusColor = identity == nil ? LiquidGlassTheme.accentAmber : LiquidGlassTheme.accentBlue
+        statusDot.tintColor = statusColor
+        statusLabel.textColor = statusColor
         statusLabel.text = identity == nil ? CWL("需要导入 MFi 身份") : remote ? CWL("请选择接收端") : CWL("准备就绪")
         refreshCurrentNetwork(requestPermission: false)
     }
