@@ -626,6 +626,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let videoActions = UIStackView()
     private let passwordStatus = StatusLabel()
     private var videoHeight: NSLayoutConstraint!
+    private let wallpaperBackdrop = WallpaperBackdropView()
     private var fullscreenContainer: UIView?
     private var fullscreenConstraints: [NSLayoutConstraint] = []
     private var sessionHasVehicleButton = false
@@ -2000,13 +2001,31 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         NSLayoutConstraint.deactivate(inlineVideoConstraints)
         videoSurface.removeFromSuperview()
         let container = UIView(); container.backgroundColor = .black; container.translatesAutoresizingMaskIntoConstraints = false
-        fullscreenContainer = container; view.addSubview(container); container.addSubview(videoSurface)
+        fullscreenContainer = container; view.addSubview(container)
+        wallpaperBackdrop.removeFromSuperview()
+        wallpaperBackdrop.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(wallpaperBackdrop)
+        container.addSubview(videoSurface)
         videoSurface.translatesAutoresizingMaskIntoConstraints = false
+        // 画面按比例居中，四周留白交给壁纸；否则 AVSampleBufferDisplayLayer 会自己填黑边。
+        let aspect = max(0.2, displayAspectHeight)
+        let fillWidth = videoSurface.widthAnchor.constraint(equalTo: container.widthAnchor)
+        fillWidth.priority = .defaultHigh
+        let fillHeight = videoSurface.heightAnchor.constraint(equalTo: container.heightAnchor)
+        fillHeight.priority = .defaultHigh
         fullscreenConstraints = [container.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             container.trailingAnchor.constraint(equalTo: view.trailingAnchor), container.topAnchor.constraint(equalTo: view.topAnchor),
-            container.bottomAnchor.constraint(equalTo: view.bottomAnchor), videoSurface.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            videoSurface.trailingAnchor.constraint(equalTo: container.trailingAnchor), videoSurface.topAnchor.constraint(equalTo: container.topAnchor),
-            videoSurface.bottomAnchor.constraint(equalTo: container.bottomAnchor)]
+            container.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            wallpaperBackdrop.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            wallpaperBackdrop.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            wallpaperBackdrop.topAnchor.constraint(equalTo: container.topAnchor),
+            wallpaperBackdrop.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            videoSurface.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            videoSurface.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            videoSurface.widthAnchor.constraint(equalTo: videoSurface.heightAnchor, multiplier: 1 / aspect),
+            videoSurface.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor),
+            videoSurface.heightAnchor.constraint(lessThanOrEqualTo: container.heightAnchor),
+            fillWidth, fillHeight]
         NSLayoutConstraint.activate(fullscreenConstraints)
         if !sessionHasVehicleButton { addFullscreenExitButton(to: container) }
         navigationController?.setNavigationBarHidden(true, animated: false)
@@ -2089,6 +2108,17 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     private func restoreInlineVideoSurface() {
+        if wallpaperBackdrop.superview !== inlineVideoContainer {
+            wallpaperBackdrop.removeFromSuperview()
+            wallpaperBackdrop.translatesAutoresizingMaskIntoConstraints = false
+            inlineVideoContainer.insertSubview(wallpaperBackdrop, at: 0)
+            NSLayoutConstraint.activate([
+                wallpaperBackdrop.leadingAnchor.constraint(equalTo: inlineVideoContainer.leadingAnchor),
+                wallpaperBackdrop.trailingAnchor.constraint(equalTo: inlineVideoContainer.trailingAnchor),
+                wallpaperBackdrop.topAnchor.constraint(equalTo: inlineVideoContainer.topAnchor),
+                wallpaperBackdrop.bottomAnchor.constraint(equalTo: inlineVideoContainer.bottomAnchor)
+            ])
+        }
         inlineVideoContainer.addSubview(videoSurface)
         inlineVideoConstraints = [
             videoSurface.leadingAnchor.constraint(equalTo: inlineVideoContainer.leadingAnchor),
@@ -3885,6 +3915,7 @@ extension ReceiverViewController {
                         }
                     }) { [unowned self] in self.soundPage() },
                     .control(CWL("驾驶位"), icon: ("steeringwheel", .systemTeal), driveControl),
+                    .page(CWL("投屏壁纸"), icon: ("photo.on.rectangle", .systemPink), detail: { WallpaperStore.shared.hasImage ? CWL("已设置") : CWL("未设置") }) { [unowned self] in self.wallpaperPage() },
                     .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() },
                     .page(CWL("车把按键（实验）"), icon: ("gamecontroller", .systemBlue)) { [unowned self] in self.handlebarPage() }
                 ]),
@@ -3910,6 +3941,14 @@ extension ReceiverViewController {
                 ])
             ]
         }
+    }
+
+    // MARK: 投屏壁纸
+
+    fileprivate func wallpaperPage() -> UIViewController {
+        let controller = WallpaperSettingsController()
+        controller.title = CWL("投屏壁纸")
+        return controller
     }
 
     // MARK: MFi 配件身份
