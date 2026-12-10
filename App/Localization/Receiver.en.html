@@ -15,15 +15,32 @@ main{position:relative;width:100%;height:100%}video,canvas{position:absolute;ins
 #stats{position:fixed;z-index:3;left:max(16px,env(safe-area-inset-left));top:calc(max(14px,env(safe-area-inset-top)) + 46px);font:12px/1.5 ui-monospace,Menlo,monospace;color:#d1d1d6;white-space:pre}
 .tp{position:fixed;z-index:4;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(10,132,255,.35);pointer-events:none}
 #status,#fast,#statsButton,#full{transition:opacity .3s,visibility .3s}
-.idle #top:not(:focus-within) :is(#status,#fast,#statsButton,#full){opacity:0;visibility:hidden}
-.fullscreen :is(#status,.actions,#stats,#startPlayback){display:none}
+.idle #top:not(:focus-within) :is(#status,#fast,#statsButton,#full,#wallpaperBtn){opacity:0;visibility:hidden}
+.fullscreen :is(#status,.actions,#stats,#startPlayback,#wallPanel){display:none}
 .fullscreen #top{justify-content:flex-end}
 [hidden]{display:none!important}
+
+/* ==== wallpaper customization (added) ==== */
+#wall{position:fixed;inset:0;z-index:0;pointer-events:none;background-position:center;background-repeat:no-repeat;background-size:cover;transform-origin:center;transition:filter .15s ease}
+#wall::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,var(--dim,0))}
+main{z-index:1}
+video,canvas{background:transparent!important}
+#wallPanel{position:fixed;z-index:6;right:max(16px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + 52px);width:min(330px,calc(100vw - 32px));padding:14px;border-radius:16px;background:rgba(18,24,36,.94);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);font-size:13px;display:flex;flex-direction:column;gap:10px}
+#wallPanel .title{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600}
+#wallPanel .title button{padding:2px 8px;font-size:15px;line-height:1.2;background:rgba(255,255,255,.1)}
+#wallPanel .row{display:flex;gap:8px;align-items:center}
+#wallPanel .row>span{flex:0 0 40px;opacity:.7;font-size:12px}
+#wallPanel input[type=url],#wallPanel input[type=text]{flex:1;min-width:0;padding:7px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:13px}
+#wallPanel input[type=range]{flex:1;accent-color:#0a84ff}
+#wallPanel select{flex:1;padding:7px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:#1b2230;color:#fff;font:inherit;font-size:13px}
+#wallPanel .btns{display:flex;gap:8px}
+#wallPanel .btns button{flex:1;background:rgba(255,255,255,.1)}
+#wallPanel .hint{font-size:11px;line-height:1.5;opacity:.6}
 </style>
 </head>
 <body><main><video id="video" muted autoplay playsinline disablepictureinpicture disableremoteplayback></video><canvas id="view" hidden></canvas><canvas id="hold" hidden></canvas><div id="touch"></div></main>
 <div id="top"><div id="status" class="badge"><span class="dot"></span><span>Connecting to CarWithin…</span></div><div class="toolbar">
-  <div class="actions"><a id="fast" class="chip" hidden>Set Up HTTPS</a><button id="statsButton">Stats</button><button id="full">Full Screen</button></div>
+  <div class="actions"><a id="fast" class="chip" hidden>Set Up HTTPS</a><button id="wallpaperBtn">壁纸</button><button id="statsButton">Stats</button><button id="full">Full Screen</button></div>
   <button id="enableAudio" hidden>Enable Audio</button>
 </div></div>
 <div id="stats" class="badge" hidden></div>
@@ -644,4 +661,76 @@ probeH265().then(v=>{h265Ok=v;sendDisplay()});
 measureRefresh();
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(sendDisplay,1500)});
 boot();
-</script></body></html>
+</script>
+<div id="wall" hidden></div>
+<div id="wallPanel" hidden>
+  <div class="title"><span>投屏壁纸</span><button id="wallClose" type="button">×</button></div>
+  <div class="row"><button id="wallPick" type="button">选择图片</button><input id="wallFile" type="file" accept="image/*" hidden></div>
+  <div class="row"><span>图片地址</span><input id="wallUrl" type="url" placeholder="https://…" inputmode="url"></div>
+  <div class="row"><span>填充</span><select id="wallFit"><option value="cover">铺满裁切</option><option value="contain">完整显示</option><option value="stretch">拉伸</option><option value="repeat">平铺</option></select></div>
+  <div class="row"><span>模糊</span><input id="wallBlur" type="range" min="0" max="30" step="1" value="0"></div>
+  <div class="row"><span>暗化</span><input id="wallDim" type="range" min="0" max="100" step="5" value="0"></div>
+  <div class="btns"><button id="wallClear" type="button">清除</button><button id="wallClose2" type="button">完成</button></div>
+  <div class="hint">壁纸显示在画面四周留白与整页背景；设置存在本浏览器。</div>
+</div>
+
+<script>
+(function(){
+  var KEY='cw.wallpaper.v1';
+  var wall=document.getElementById('wall'), panel=document.getElementById('wallPanel');
+  var btn=document.getElementById('wallpaperBtn'), file=document.getElementById('wallFile');
+  var urlIn=document.getElementById('wallUrl'), fitSel=document.getElementById('wallFit');
+  var blurR=document.getElementById('wallBlur'), dimR=document.getElementById('wallDim');
+  var state={src:'',fit:'cover',blur:0,dim:0};
+  try{var saved=JSON.parse(localStorage.getItem(KEY)||'null'); if(saved&&typeof saved==='object'){state.src=saved.src||'';state.fit=saved.fit||'cover';state.blur=saved.blur||0;state.dim=saved.dim||0;}}catch(e){}
+
+  function persist(){
+    try{localStorage.setItem(KEY,JSON.stringify(state));}
+    catch(e){alert('\u56fe\u7247\u592a\u5927\uff0c\u6d4f\u89c8\u5668\u5b58\u4e0d\u4e0b\u3002\u8bd5\u8bd5\u5c0f\u4e00\u70b9\u7684\u56fe\uff0c\u6216\u6539\u7528\u56fe\u7247\u5730\u5740\u3002');}
+  }
+  function apply(){
+    var has=!!state.src;
+    wall.hidden=!has;
+    wall.style.backgroundImage=has?'url("'+state.src+'")':'none';
+    wall.style.backgroundSize=state.fit==='contain'?'contain':(state.fit==='stretch'?'100% 100%':(state.fit==='repeat'?'auto':'cover'));
+    wall.style.backgroundRepeat=state.fit==='repeat'?'repeat':'no-repeat';
+    wall.style.filter=state.blur>0?('blur('+state.blur+'px)'):'none';
+    wall.style.transform=state.blur>0?'scale(1.1)':'none';
+    wall.style.setProperty('--dim',(state.dim||0)/100);
+    document.body.classList.toggle('has-wall',has);
+    if(fitSel)fitSel.value=state.fit; if(blurR)blurR.value=state.blur; if(dimR)dimR.value=state.dim;
+  }
+  function shrink(f){
+    var fr=new FileReader();
+    fr.onload=function(){
+      var img=new Image();
+      img.onload=function(){
+        var max=2048, w=img.width, h=img.height, k=Math.min(1,max/Math.max(w,h));
+        var c=document.createElement('canvas');
+        c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        var out;
+        try{out=c.toDataURL('image/jpeg',0.88);}catch(e){out=fr.result;}
+        state.src=out; apply(); persist();
+      };
+      img.onerror=function(){alert('\u8fd9\u5f20\u56fe\u8bfb\u4e0d\u4e86\uff0c\u6362\u4e00\u5f20\u8bd5\u8bd5\u3002');};
+      img.src=fr.result;
+    };
+    fr.readAsDataURL(f);
+  }
+  if(btn){btn.addEventListener('click',function(e){e.stopPropagation();panel.hidden=!panel.hidden;});}
+  if(panel){panel.addEventListener('pointerdown',function(e){e.stopPropagation();});}
+  ['wallClose','wallClose2'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('click',function(){panel.hidden=true;});});
+  var pick=document.getElementById('wallPick');
+  if(pick&&file){pick.addEventListener('click',function(){file.value='';file.click();});}
+  if(file){file.addEventListener('change',function(){if(file.files&&file.files[0])shrink(file.files[0]);});}
+  if(urlIn){urlIn.addEventListener('change',function(){var v=(urlIn.value||'').trim(); if(v){state.src=v; apply(); persist();}});}
+  if(fitSel){fitSel.addEventListener('change',function(){state.fit=fitSel.value; apply(); persist();});}
+  if(blurR){blurR.addEventListener('input',function(){state.blur=+blurR.value; apply(); persist();});}
+  if(dimR){dimR.addEventListener('input',function(){state.dim=+dimR.value; apply(); persist();});}
+  var clear=document.getElementById('wallClear');
+  if(clear){clear.addEventListener('click',function(){state.src=''; if(urlIn)urlIn.value=''; apply(); persist();});}
+  apply();
+})();
+</script>
+</body></html>
