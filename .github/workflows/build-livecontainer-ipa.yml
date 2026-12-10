@@ -1,0 +1,101 @@
+name: Build LiveContainer Unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_carlink:
+        description: "Build CarLink Direct Rust static library (aarch64-apple-ios)"
+        type: boolean
+        default: true
+      include_widget:
+        description: "Include ProjectionWidget.appex (not recommended for LiveContainer)"
+        type: boolean
+        default: false
+      bundle_id:
+        description: "Bundle identifier for generated Xcode project"
+        type: string
+        default: "com.opencarplay.livecontainer"
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    name: Build Unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Swift core unit tests
+        run: swift test
+
+      - name: Build CarLink Direct Rust static library
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.include_carlink }}
+        run: |
+          rustup target add aarch64-apple-ios
+          bash Tools/build_carlink_direct.sh
+
+      - name: Generate LiveContainer Xcode project
+        env:
+          INCLUDE_WIDGET: ${{ (github.event_name == 'workflow_dispatch' && inputs.include_widget) && '1' || '0' }}
+          TDS_BUNDLE_IDENTIFIER: ${{ github.event_name == 'workflow_dispatch' && inputs.bundle_id || 'com.opencarplay.livecontainer' }}
+        run: python3 Tools/generate_project.py
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild -project TDSCarKit.xcodeproj \
+            -scheme TDSCarKit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build/ios \
+            build
+
+      - name: Package unsigned IPA
+        env:
+          INCLUDE_WIDGET: ${{ (github.event_name == 'workflow_dispatch' && inputs.include_widget) && '1' || '0' }}
+        run: |
+          APP_PATH="build/ios/Build/Products/Release-iphoneos/TDSCarKit.app"
+          test -d "$APP_PATH"
+          if [ "$INCLUDE_WIDGET" != "1" ]; then
+            if [ -d "$APP_PATH/PlugIns" ]; then
+              echo "Unexpected PlugIns directory found in LiveContainer build"
+              exit 1
+            fi
+          fi
+          rm -rf dist
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          (cd dist && zip -qr OpenCarPlay-LiveContainer-unsigned.ipa Payload && rm -rf Payload)
+          (cd dist && shasum -a 256 OpenCarPlay-LiveContainer-unsigned.ipa > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencarplay-livecontainer-unsigned-ipa
+          path: |
+            dist/OpenCarPlay-LiveContainer-unsigned.ipa
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/OpenCarPlay-LiveContainer-unsigned.ipa
+            dist/SHA256SUMS.txt
