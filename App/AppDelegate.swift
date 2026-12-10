@@ -80,15 +80,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
         let controller = ReceiverViewController()
         receiverController = controller
         let navigation = UINavigationController(rootViewController: controller)
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.titleTextAttributes = [.foregroundColor: UIColor.label]
-        navigation.navigationBar.standardAppearance = appearance
-        navigation.navigationBar.scrollEdgeAppearance = appearance
-        navigation.navigationBar.tintColor = .systemBlue
+        LiquidGlassTheme.configureNavigationBar(navigation.navigationBar)
         window.rootViewController = navigation
         window.makeKeyAndVisible()
         self.window = window

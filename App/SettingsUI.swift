@@ -31,8 +31,13 @@ final class ChoiceMenu: UIControl {
         configuration.imagePlacement = .trailing; configuration.imagePadding = 4
         configuration.titleLineBreakMode = wrapsTitle ? .byWordWrapping : .byTruncatingTail
         if wrapsTitle { configuration.titleAlignment = .trailing }
-        configuration.baseForegroundColor = .secondaryLabel
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 0)
+        configuration.baseForegroundColor = LiquidGlassTheme.accentBlue
+        configuration.cornerStyle = .capsule
+        configuration.background.visualEffect = UIBlurEffect(style: .systemUltraThinMaterialLight)
+        configuration.background.backgroundColor = UIColor(white: 1.0, alpha: 0.56)
+        configuration.background.strokeColor = UIColor.white.withAlphaComponent(0.84)
+        configuration.background.strokeWidth = 1.0
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10)
         button.configuration = configuration
         button.titleLabel?.numberOfLines = wrapsTitle ? 2 : 1
         if wrapsTitle { button.contentHorizontalAlignment = .trailing }
@@ -244,8 +249,15 @@ final class SettingsPageController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        overrideUserInterfaceStyle = .light
+        tableView.backgroundColor = .clear
+        tableView.backgroundView = LiquidGlassBackdropView()
+        tableView.separatorColor = UIColor(red: 15.0 / 255.0, green: 23.0 / 255.0, blue: 42.0 / 255.0, alpha: 0.08)
         tableView.keyboardDismissMode = .interactive
         navigationItem.largeTitleDisplayMode = .never
+        if let bar = navigationController?.navigationBar {
+            LiquidGlassTheme.configureNavigationBar(bar)
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(statusChanged(_:)), name: StatusLabel.didChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(editingEnded(_:)), name: UITextField.textDidEndEditingNotification, object: nil)
     }
@@ -358,6 +370,11 @@ final class SettingsPageController: UITableViewController {
             if let checked = row.checked { cell.accessoryType = checked() ? .checkmark : .none }
             cell.contentConfiguration = content
         }
+        var background = UIBackgroundConfiguration.listGroupedCell()
+        background.backgroundColor = LiquidGlassTheme.glassCellFill
+        background.strokeColor = LiquidGlassTheme.glassBorderLight
+        background.strokeWidth = 0.75
+        cell.backgroundConfiguration = background
         cells[indexPath] = cell
         return cell
     }

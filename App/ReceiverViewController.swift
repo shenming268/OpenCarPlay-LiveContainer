@@ -366,6 +366,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let keepAlive = BackgroundKeepAlive()
     private let keepAliveSwitch = UISwitch()
     private let headUnitOutput = ChoiceMenu(items: HeadUnitOutput.menuOrder.map(\.title), wrapsTitle: true)
+    private static let quickOutputModes: [HeadUnitOutput] = [.browser, .diPlay, .carLife, .carLinkDirect]
+    private let quickOutputStrip = UISegmentedControl(items: [CWL("浏览器"), "DiPlay", "CarLife", "CarLink"])
     private enum HeadUnitOutput: Int {
         // Persisted in headUnitOutputV2. Append new modes after existing values.
         case browser, carLife, airPlay, tailing, ninebot, zeeho, ninebotSeven, ninebot43, zeehoSEPlus, zeehoAE2, cfmoto5, cfmoto62, cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550, kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, zeehoAE4i, koveInstrument, zxmoto25, zxmoto26, ns150la, sundiroNS125LA, ns150gx25, zongshenRT150E, zeehoAE5i
@@ -847,19 +849,30 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "CarWithin"
+        title = "OpenCarPlay"
+        overrideUserInterfaceStyle = .light
         navigationItem.largeTitleDisplayMode = .never
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = .clear
+        let backdrop = LiquidGlassBackdropView()
+        backdrop.translatesAutoresizingMaskIntoConstraints = false
+        view.insertSubview(backdrop, at: 0)
+        NSLayoutConstraint.activate([
+            backdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            backdrop.topAnchor.constraint(equalTo: view.topAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
         navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "gearshape.fill"), style: .plain, target: self, action: #selector(toggleSettings))
         navigationItem.rightBarButtonItem?.accessibilityLabel = CWL("设置")
         locationManager.delegate = self
-        heading.font = .systemFont(ofSize: 32, weight: .bold)
+        heading.font = .systemFont(ofSize: 30, weight: .bold)
+        heading.textColor = LiquidGlassTheme.inkPrimary
         heading.numberOfLines = 0
 
-        explanation.font = .preferredFont(forTextStyle: .body); explanation.textColor = .secondaryLabel; explanation.numberOfLines = 0
+        explanation.font = .preferredFont(forTextStyle: .body); explanation.textColor = LiquidGlassTheme.inkSecondary; explanation.numberOfLines = 0
         [heading, explanation, statusLabel, connectionHelp, networkSummary].forEach { $0.adjustsFontForContentSizeCategory = true; $0.lineBreakMode = .byWordWrapping }
         statusLabel.font = .preferredFont(forTextStyle: .headline); statusLabel.numberOfLines = 0
-        statusLabel.textColor = .systemBlue
+        statusLabel.textColor = LiquidGlassTheme.accentBlue
         let savedName = UserDefaults.standard.string(forKey: "receiverName")
         // Earlier default names follow the rename; a name the user typed is kept.
         let legacyDefaults: Set<String> = ["TDS Car Kit", "CarPlays"]
@@ -881,37 +894,57 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         modeControl.setEnabled(UIDevice.current.userInterfaceIdiom == .phone, forSegmentAt: 2)
         modeControl.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
         connectionHelp.font = .preferredFont(forTextStyle: .body)
-        connectionHelp.textColor = .secondaryLabel; connectionHelp.numberOfLines = 0
+        connectionHelp.textColor = LiquidGlassTheme.inkSecondary; connectionHelp.numberOfLines = 0
         receiverPicker.configuration = .bordered(); receiverPicker.showsMenuAsPrimaryAction = true
         let heroIcon = UIImageView(image: UIImage(systemName: "car.side.fill"))
-        heroIcon.tintColor = .systemBlue
+        heroIcon.tintColor = LiquidGlassTheme.accentBlue
         heroIcon.contentMode = .scaleAspectFit
-        heroIcon.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        heroIcon.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        let titleStack = UIStackView(arrangedSubviews: [heroIcon, heading])
+        heroIcon.translatesAutoresizingMaskIntoConstraints = false
+        let heroBadge = UIView()
+        heroBadge.translatesAutoresizingMaskIntoConstraints = false
+        heroBadge.addSubview(heroIcon)
+        LiquidGlassSurfaceView.attach(to: heroBadge, cornerRadius: 16, intensity: .pill)
+        NSLayoutConstraint.activate([
+            heroBadge.widthAnchor.constraint(equalToConstant: 54),
+            heroBadge.heightAnchor.constraint(equalToConstant: 54),
+            heroIcon.centerXAnchor.constraint(equalTo: heroBadge.centerXAnchor),
+            heroIcon.centerYAnchor.constraint(equalTo: heroBadge.centerYAnchor),
+            heroIcon.widthAnchor.constraint(equalToConstant: 28),
+            heroIcon.heightAnchor.constraint(equalToConstant: 28)
+        ])
+        let titleStack = UIStackView(arrangedSubviews: [heroBadge, heading])
         titleStack.axis = .horizontal; titleStack.alignment = .center; titleStack.spacing = 14
         let statusIcon = UIImageView(image: UIImage(systemName: "circle.fill"))
-        statusIcon.tintColor = .systemBlue
+        statusIcon.tintColor = LiquidGlassTheme.accentBlue
         statusIcon.contentMode = .scaleAspectFit
         statusIcon.widthAnchor.constraint(equalToConstant: 9).isActive = true
         statusIcon.heightAnchor.constraint(equalToConstant: 9).isActive = true
         let statusRow = UIStackView(arrangedSubviews: [statusIcon, statusLabel])
         statusRow.axis = .horizontal; statusRow.alignment = .center; statusRow.spacing = 8
         statusRow.isLayoutMarginsRelativeArrangement = true
-        statusRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-        statusRow.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.1)
-        statusRow.layer.cornerRadius = 12; statusRow.layer.cornerCurve = .continuous
+        statusRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
+        LiquidGlassSurfaceView.attach(to: statusRow, cornerRadius: 14, intensity: .pill)
         startupHint.font = .preferredFont(forTextStyle: .footnote)
-        startupHint.textColor = .secondaryLabel
+        startupHint.textColor = LiquidGlassTheme.inkSecondary
         startupHint.numberOfLines = 0
         startupHint.adjustsFontForContentSizeCategory = true
         startupHint.isHidden = true
-        let heroStack = UIStackView(arrangedSubviews: [titleStack, explanation, statusRow, startupHint, connectionHelp, receiverPicker, networkSummary])
+        quickOutputStrip.backgroundColor = UIColor(white: 1.0, alpha: 0.45)
+        quickOutputStrip.selectedSegmentTintColor = .white
+        quickOutputStrip.setTitleTextAttributes([
+            .foregroundColor: LiquidGlassTheme.inkSecondary,
+            .font: UIFont.systemFont(ofSize: 13, weight: .medium)
+        ], for: .normal)
+        quickOutputStrip.setTitleTextAttributes([
+            .foregroundColor: LiquidGlassTheme.inkPrimary,
+            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
+        ], for: .selected)
+        quickOutputStrip.addTarget(self, action: #selector(quickOutputChanged), for: .valueChanged)
+        let heroStack = UIStackView(arrangedSubviews: [titleStack, explanation, statusRow, startupHint, connectionHelp, receiverPicker, networkSummary, quickOutputStrip])
         heroStack.axis = .vertical; heroStack.spacing = 14
         heroStack.isLayoutMarginsRelativeArrangement = true
         heroStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 22, leading: 20, bottom: 22, trailing: 20)
-        heroStack.backgroundColor = .secondarySystemGroupedBackground
-        heroStack.layer.cornerRadius = 24; heroStack.layer.cornerCurve = .continuous
+        LiquidGlassSurfaceView.attach(to: heroStack, cornerRadius: 26, intensity: .elevated)
         let stack = UIStackView(arrangedSubviews: [heroStack])
         configureSettingsControls()
         if #available(iOS 17.0, *) {
@@ -920,12 +953,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         applyAppearance()
         refreshVideoOutputSummary()
 
-        startButton.configuration = .filled(); startButton.setTitle(CWL("启动本机 CarPlay"), for: .normal)
+        LiquidGlassTheme.stylePrimaryButton(startButton, title: CWL("启动本机 CarPlay"), systemImage: "play.fill", active: false)
         startButton.addTarget(self, action: #selector(toggleReceiver), for: .touchUpInside)
-        startButton.configuration?.cornerStyle = .large
-        startButton.configuration?.image = UIImage(systemName: "play.fill")
-        startButton.configuration?.imagePadding = 8
-        startButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 18, leading: 24, bottom: 18, trailing: 24)
         heroStack.addArrangedSubview(startButton)
 
         let browserIcon = UIImageView(image: UIImage(systemName: "globe"))
@@ -940,10 +969,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         browserURLLabel.textColor = .label
         browserViewersLabel.font = .preferredFont(forTextStyle: .footnote); browserViewersLabel.textColor = .secondaryLabel
         browserViewersLabel.numberOfLines = 0
-        browserCopyButton.configuration = .tinted()
+        browserCopyButton.configuration = .plain()
         browserCopyButton.configuration?.image = UIImage(systemName: "doc.on.doc")
-        browserCopyButton.configuration?.imagePadding = 6
         browserCopyButton.setTitle(CWL("复制"), for: .normal)
+        LiquidGlassTheme.styleGlassButton(browserCopyButton, tint: LiquidGlassTheme.accentBlue)
         browserCopyButton.addTarget(self, action: #selector(copyVideoURL), for: .touchUpInside)
         browserCopyButton.setContentHuggingPriority(.required, for: .horizontal)
         browserCopyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -951,10 +980,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         urlRow.spacing = 10; urlRow.alignment = .center
         secureBrowserURLLabel.font = browserURLLabel.font
         secureBrowserURLLabel.adjustsFontSizeToFitWidth = true; secureBrowserURLLabel.minimumScaleFactor = 0.65
-        secureBrowserCopyButton.configuration = .tinted()
+        secureBrowserCopyButton.configuration = .plain()
         secureBrowserCopyButton.configuration?.image = UIImage(systemName: "doc.on.doc")
-        secureBrowserCopyButton.configuration?.imagePadding = 6
         secureBrowserCopyButton.setTitle(CWL("复制"), for: .normal)
+        LiquidGlassTheme.styleGlassButton(secureBrowserCopyButton, tint: LiquidGlassTheme.accentBlue)
         secureBrowserCopyButton.addTarget(self, action: #selector(copySecureVideoURL), for: .touchUpInside)
         secureBrowserCopyButton.setContentHuggingPriority(.required, for: .horizontal)
         secureBrowserCopyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -1134,10 +1163,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         fullscreenButton.configuration = .borderedProminent()
         fullscreenButton.setTitle(CWL("全屏显示"), for: .normal)
         fullscreenButton.setImage(UIImage(systemName: "arrow.up.left.and.arrow.down.right"), for: .normal)
+        LiquidGlassTheme.styleGlassButton(fullscreenButton, tint: LiquidGlassTheme.inkPrimary)
         fullscreenButton.addTarget(self, action: #selector(showFullscreen), for: .touchUpInside)
-        pictureInPictureButton.configuration = .bordered()
+        pictureInPictureButton.configuration = .plain()
         pictureInPictureButton.setTitle(CWL("画中画"), for: .normal)
         pictureInPictureButton.setImage(UIImage(systemName: "pip.enter"), for: .normal)
+        LiquidGlassTheme.styleGlassButton(pictureInPictureButton, tint: LiquidGlassTheme.inkPrimary)
         pictureInPictureButton.addTarget(self, action: #selector(startPictureInPicture), for: .touchUpInside)
         videoActions.isHidden = true
         fullscreenButton.isHidden = false; pictureInPictureButton.isHidden = false
@@ -1148,7 +1179,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         controlBar.isHidden = true
         stack.addArrangedSubview(controlBar)
         logView.isEditable = false; logView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        logView.backgroundColor = .secondarySystemBackground; logView.layer.cornerRadius = 12
+        logView.textColor = LiquidGlassTheme.inkSecondary
+        logView.backgroundColor = LiquidGlassTheme.glassTrayFill
+        logView.layer.cornerRadius = 18; logView.layer.cornerCurve = .continuous
+        logView.layer.borderWidth = 1.0; logView.layer.borderColor = LiquidGlassTheme.glassBorderLight.cgColor
         logView.heightAnchor.constraint(equalToConstant: 220).isActive = true
         transportProbeButton.addTarget(self, action: #selector(testSameDeviceTransport), for: .touchUpInside)
         stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false
@@ -1680,7 +1714,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         receiver.setNightMode(night)
     }
     private func makeControlButton(_ control: CarPlayControl) -> UIButton {
-        var configuration = UIButton.Configuration.tinted()
+        var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: control.symbol)
         configuration.cornerStyle = .capsule
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .body)
@@ -1689,6 +1723,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             if control == .siri { self?.handlebarBluetooth.siriRequested() }
             self?.receiver.press(control)
         })
+        LiquidGlassTheme.styleGlassButton(button, tint: LiquidGlassTheme.inkPrimary)
         button.accessibilityLabel = control.title
         button.showsLargeContentViewer = true; button.largeContentTitle = control.title
         return button
@@ -1762,9 +1797,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         card.spacing = 10
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18)
-        card.backgroundColor = .secondarySystemGroupedBackground
-        card.layer.cornerRadius = 20
-        card.layer.cornerCurve = .continuous
+        LiquidGlassSurfaceView.attach(to: card, cornerRadius: 22, intensity: .card)
     }
 
     @discardableResult
@@ -1804,7 +1837,23 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         secureBrowserCopyButton.isEnabled = secureBrowserURL != nil
     }
 
+    @objc private func quickOutputChanged() {
+        guard !running else {
+            syncQuickOutputStrip()
+            return
+        }
+        let idx = quickOutputStrip.selectedSegmentIndex
+        guard Self.quickOutputModes.indices.contains(idx) else { return }
+        headUnitOutput.selectedSegmentIndex = Self.quickOutputModes[idx].menuIndex
+        headUnitOutputChanged()
+    }
+    private func syncQuickOutputStrip() {
+        quickOutputStrip.isEnabled = !running
+        quickOutputStrip.isHidden = modeControl.selectedSegmentIndex == 2
+        quickOutputStrip.selectedSegmentIndex = Self.quickOutputModes.firstIndex(of: outputMode) ?? UISegmentedControl.noSegment
+    }
     private func refreshVideoOutputSummary() {
+        syncQuickOutputStrip()
         videoOutputSwitch.isEnabled = !running && outputMode == .browser
         videoOutputPortField.isEnabled = !running && outputMode == .browser && videoOutputSwitch.isOn
         secureVideoOutputPortField.isEnabled = videoOutputPortField.isEnabled
@@ -2516,7 +2565,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             antBMS.recordingVehicleName = headUnitOutput.selectedTitle
             antBMS.setReceiving(true)
             startButton.setTitle(CWL("停止 CarPlay"), for: .normal)
-            startButton.configuration?.image = UIImage(systemName: "stop.fill")
+            LiquidGlassTheme.stylePrimaryButton(startButton, systemImage: "stop.fill", active: true)
             statusLabel.text = CWL("正在启动本机 CarPlay…")
             updateProjectionActivity(restartingAutomatically ? "reconnecting" : "connecting")
             refreshHandlebarBluetooth()
@@ -2573,7 +2622,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         antBMS.recordingVehicleName = headUnitOutput.selectedTitle
         antBMS.setReceiving(true)
         startButton.setTitle(CWL("停止接收"), for: .normal)
-        startButton.configuration?.image = UIImage(systemName: "stop.fill")
+        LiquidGlassTheme.stylePrimaryButton(startButton, systemImage: "stop.fill", active: true)
         UIApplication.shared.isIdleTimerDisabled = true; statusLabel.text = CWL("正在启动接收服务…")
         receiver.onListening = { [weak self] port in
             guard let self, self.running else { return }
@@ -2936,8 +2985,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         refreshNetworkSummary()
         refreshVideoOutputSummary()
         startButton.isEnabled = identity != nil
-        startButton.configuration?.image = UIImage(systemName: "play.fill")
         startButton.setTitle(remote ? CWL("连接到 iPad") : local ? CWL("启动本机 CarPlay") : CWL("启动 CarPlay 接收屏"), for: .normal)
+        LiquidGlassTheme.stylePrimaryButton(startButton, systemImage: "play.fill", active: false)
         statusLabel.text = identity == nil ? CWL("需要导入 MFi 身份") : remote ? CWL("请选择接收端") : CWL("准备就绪")
         refreshCurrentNetwork(requestPermission: false)
     }
@@ -3678,7 +3727,9 @@ extension ReceiverViewController {
         }
         let root = rootSettingsPage()
         let navigation = UINavigationController(rootViewController: root)
+        navigation.overrideUserInterfaceStyle = .light
         navigation.navigationBar.prefersLargeTitles = false
+        LiquidGlassTheme.configureNavigationBar(navigation.navigationBar)
         root.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
             self?.settingsNavigation?.view.endEditing(true)
             self?.settingsNavigation?.dismiss(animated: true) { self?.settingsDismissed() }

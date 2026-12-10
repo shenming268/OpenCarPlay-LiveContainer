@@ -205,22 +205,37 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemGroupedBackground
+        overrideUserInterfaceStyle = .light
+        view.backgroundColor = .clear
         navigationItem.largeTitleDisplayMode = .never
+        if let bar = navigationController?.navigationBar {
+            LiquidGlassTheme.configureNavigationBar(bar)
+        }
 
-        preview.layer.cornerRadius = 14
+        let backdrop = LiquidGlassBackdropView()
+        backdrop.translatesAutoresizingMaskIntoConstraints = false
+        view.insertSubview(backdrop, at: 0)
+        NSLayoutConstraint.activate([
+            backdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            backdrop.topAnchor.constraint(equalTo: view.topAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+
+        preview.layer.cornerRadius = 18
         preview.layer.cornerCurve = .continuous
+        preview.layer.borderWidth = 1.0
+        preview.layer.borderColor = UIColor.white.withAlphaComponent(0.85).cgColor
         preview.clipsToBounds = true
         preview.heightAnchor.constraint(equalToConstant: 200).isActive = true
 
-        var chooseConfiguration = UIButton.Configuration.borderedProminent()
-        chooseConfiguration.title = CWL("选择图片")
-        chooseButton.configuration = chooseConfiguration
+        LiquidGlassTheme.stylePrimaryButton(chooseButton, title: CWL("选择图片"))
         chooseButton.addTarget(self, action: #selector(chooseImage), for: .touchUpInside)
 
-        var clearConfiguration = UIButton.Configuration.bordered()
+        var clearConfiguration = UIButton.Configuration.plain()
         clearConfiguration.title = CWL("清除")
         clearButton.configuration = clearConfiguration
+        LiquidGlassTheme.styleGlassButton(clearButton, tint: LiquidGlassTheme.inkPrimary)
         clearButton.addTarget(self, action: #selector(clearImage), for: .touchUpInside)
 
         fillControl.selectedSegmentIndex = WallpaperStore.shared.fill.rawValue
@@ -245,6 +260,10 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
         buttons.spacing = 10
         buttons.distribution = .fillEqually
 
+        let panelCard = UIView()
+        panelCard.translatesAutoresizingMaskIntoConstraints = false
+        LiquidGlassSurfaceView.attach(to: panelCard, cornerRadius: 24, intensity: .card)
+
         let stack = UIStackView(arrangedSubviews: [
             preview,
             buttons,
@@ -256,11 +275,17 @@ final class WallpaperSettingsController: UIViewController, PHPickerViewControlle
         stack.axis = .vertical
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        panelCard.addSubview(stack)
+        view.addSubview(panelCard)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20)
+            panelCard.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            panelCard.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            panelCard.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+
+            stack.leadingAnchor.constraint(equalTo: panelCard.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: panelCard.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: panelCard.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(equalTo: panelCard.bottomAnchor, constant: -16)
         ])
 
         refreshUI()
